@@ -449,6 +449,9 @@ const metrics = document.querySelector("#metrics");
 const menuMetrics = document.querySelector("#menu-metrics");
 const pauseBadge = document.querySelector("#pause-badge");
 let showMetrics = false, paused = false, frameLimit = "auto", lowPower = false;
+// Optional, session-only diagnostics for comparing mobile motion without changing saved settings.
+const diagnosticOptions = new URLSearchParams(location.search);
+const compareNativePixels = diagnosticOptions.get("nativePixels") === "1";
 try { frameLimit = localStorage.getItem("flappy-render-limit") || "auto"; lowPower = localStorage.getItem("flappy-low-power") === "true"; } catch {}
 if (!["auto","30","60","120","144","240"].includes(frameLimit)) frameLimit = "auto";
 frameLimitPicker.value = frameLimit; lowPowerPicker.checked = lowPower;
@@ -583,7 +586,7 @@ function resize() {
   const viewportHeight = Math.max(1, canvas.clientHeight);
   // In low-power mode cap the backing surface; never change world coordinates.
   const deviceRatio = window.devicePixelRatio || 1;
-  const pixelRatio = isMobileDevice || lowPower ? Math.min(deviceRatio, 1.5) : deviceRatio;
+  const pixelRatio = (isMobileDevice && !compareNativePixels) || lowPower ? Math.min(deviceRatio, 1.5) : deviceRatio;
   lastDisplayWidth = viewportWidth; lastDisplayHeight = viewportHeight;
   // Cache the hit-test conversion on resize. Reading clientWidth/clientHeight in
   // every pointerdown can force an expensive layout flush on iOS Safari.
@@ -958,7 +961,14 @@ function render(alpha) {
   ctx.translate(startX, 0);
   ctx.fillRect(-startX, 0, width, height);
   ctx.restore();
-  for (const pipe of pipes) drawPipe(pipe, alpha);
+  // Intro pre-roll and ultrawide modes can retain many offscreen obstacles.
+  // Conservatively cull only pipes whose interpolated bounds are outside the view.
+  // A world-pixel margin covers the rounding used by both drawing paths.
+  for (const pipe of pipes) {
+    const x = pipe.previousX + (pipe.x - pipe.previousX) * alpha;
+    if (x + pipeWidth < -1 || x > width + 1) continue;
+    drawPipe(pipe, alpha);
+  }
   drawGhost(alpha);
   drawBird(alpha);
   // Unwrap the repeating ground coordinate before interpolating across its seam.
@@ -1115,6 +1125,7 @@ async function start() {
   let previousDraw = 0;
   let nextDraw = 0, previousLimit = -1;
   lastMetricsTime = previous;
+  if (diagnosticOptions.get("perf") === "1") setMetricsVisible(true);
   function frame(now) {
     if (!isMobileDevice) pollGamepad();
     const delta = Math.max(0, now - previous);
@@ -1164,7 +1175,7 @@ async function start() {
       measuredPhysicsHz = ticksObserved / intervalSeconds;
       ticksObserved = 0;
       lastMetricsTime = now;
-      metrics.textContent = `Browser callbacks: ${(callbackFrames/intervalSeconds).toFixed(1)} Hz\nLongest callback gap: ${longestCallback.toFixed(1)} ms\nMean draw CPU: ${(renderTotalMs/Math.max(1,renderSamples)).toFixed(2)} ms\nRender FPS: ${mean?(1000/mean).toFixed(1):"--"}\n1% low (sample): ${lowFps.toFixed(1)} FPS\nMean frame: ${mean.toFixed(2)} ms\nPhysics: ${measuredPhysicsHz.toFixed(1)} Hz\nCanvas: ${canvas.width} × ${canvas.height}\nMode: ${displayMode}\nRender cap: ${frameLimit === "auto" ? "Display" : frameLimit}\nLow power: ${lowPower ? "on" : "off"}\nPaused: ${paused ? "yes" : "no"}`;
+      metrics.textContent = `Browser callbacks: ${(callbackFrames/intervalSeconds).toFixed(1)} Hz\nLongest callback gap: ${longestCallback.toFixed(1)} ms\nMean draw CPU: ${(renderTotalMs/Math.max(1,renderSamples)).toFixed(2)} ms\nRender FPS: ${mean?(1000/mean).toFixed(1):"--"}\n1% low (sample): ${lowFps.toFixed(1)} FPS\nMean frame: ${mean.toFixed(2)} ms\nPhysics: ${measuredPhysicsHz.toFixed(1)} Hz\nCanvas: ${canvas.width} × ${canvas.height}\nBacking scale: ${inputScaleX.toFixed(2)}x / device ${(window.devicePixelRatio || 1).toFixed(2)}x\nMode: ${displayMode}\nRender cap: ${frameLimit === "auto" ? "Display" : frameLimit}\nLow power: ${lowPower ? "on" : "off"}\nPaused: ${paused ? "yes" : "no"}`;
       callbackFrames = longestCallback = renderTotalMs = renderSamples = 0;
     } else if (!showMetrics && now - lastMetricsTime >= 750) {
       lastMetricsTime = now;
