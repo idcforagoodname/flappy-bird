@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://oofitsnathaniel.github.io/flappy-bird/">
+  <a href="https://idcforagoodname.github.io/flappy-bird/">
     <img src="https://img.shields.io/badge/▶_PLAY_NOW-Online-74C442?style=for-the-badge" alt="Play Flappy Bird">
   </a>
   <img src="https://img.shields.io/badge/Platform-PC_&_Mobile-4EC0CA?style=for-the-badge" alt="Platforms">
@@ -20,7 +20,7 @@
 
 ## 🎮 Play the Game
 
-### **[▶ Play Flappy Bird in Your Browser](https://oofitsnathaniel.github.io/flappy-bird/)**
+### **[▶ Play Flappy Bird in Your Browser](https://idcforagoodname.github.io/flappy-bird/)**
 
 No downloads, installations, or accounts required.
 
@@ -205,6 +205,6 @@ This project is not affiliated with or endorsed by Dong Nguyen or .GEARS.
 </p>
 
 <p align="center">
-  <a href="https://oofitsnathaniel.github.io/flappy-bird/"><strong>🐤 PLAY FLAPPY BIRD</strong></a>
+  <a href="https://idcforagoodname.github.io/flappy-bird/"><strong>🐤 PLAY FLAPPY BIRD</strong></a>
 </p>
 
