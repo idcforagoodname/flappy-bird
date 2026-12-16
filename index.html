@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>Flappy Bird - Safari Smooth Test</title>
+<title>Flappy Bird</title>
 <style>
 * { box-sizing: border-box; }
 html, body { margin: 0; width: 100%; height: 100%; height: 100dvh; overflow: hidden; background: #4ec0ca; overscroll-behavior: none; }
@@ -183,6 +183,7 @@ body.mobile-device .setting-row select {min-height:36px;font-size:12px}
  <div class="setting-row"><label for="menu-display">Display mode</label><select id="menu-display"><option value="portrait">Original Portrait</option><option value="expanded">Expanded Fullscreen</option><option value="ultrawide">Ultrawide 21:9</option></select></div>
  <div class="setting-row"><label for="menu-render">Render limit</label><select id="menu-render"><option value="auto">Display Hz</option><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="120">120 FPS</option><option value="144">144 FPS</option><option value="240">240 FPS</option></select></div>
  <div class="setting-row"><label for="menu-low-power">Low power</label><input type="checkbox" id="menu-low-power"></div>
+ <div class="setting-row"><label for="menu-metrics">Performance stats</label><input type="checkbox" id="menu-metrics"></div>
  <p>All settings are saved locally. Physics remains at its original rate.</p>
  <button class="back-menu">Back</button></div></div>
 <div id="stats-panel" hidden><div class="menu-card"><h2>Statistics</h2><div id="stats-text"></div><h2>Achievements</h2><div id="achievements-list"></div><button class="back-menu">Back</button></div></div>
@@ -254,7 +255,8 @@ document.querySelectorAll("[data-pipe]").forEach(b=>b.addEventListener("click",(
  pipeArt=selectedPipe==="random"?select(["pipe-green.png","pipe-red.png"]):"pipe-"+selectedPipe+".png";
  syncSkinChoices();b.blur();
 }));
-let menuOpen = false, countdownUntil = 0, countdownPending = false, hasPlayed = false;
+let menuOpen = false, countdownPending = false, hasPlayed = false;
+const introTicks = 90;
 let openingScrollPerTick = 0, openingTickCount = 0;
 // Ghost Challenge has its own best run and a seeded pipe generator. Classic Mode
 // continues to use Math.random and its existing separate high-score record.
@@ -327,7 +329,15 @@ try {
   const loaded = JSON.parse(localStorage.getItem("flappy-player-stats") || "null");
   if (loaded && typeof loaded === "object") stats = {...initialStats,...loaded, achievements:Array.isArray(loaded.achievements)?loaded.achievements:[]};
 } catch {}
-function saveStats() {try{localStorage.setItem("flappy-player-stats",JSON.stringify(stats));}catch{}}
+let statsDirty = false;
+function saveStats() {
+  if (!statsDirty) return;
+  try {
+    localStorage.setItem("flappy-player-stats", JSON.stringify(stats));
+    statsDirty = false;
+  } catch {}
+}
+window.addEventListener("pagehide", saveStats);
 const achievementRules = [
  ["first-flight","First Flight",s=>s.games>=1],
  ["first-pipe","First Pipe",s=>s.pipes>=1],
@@ -337,7 +347,12 @@ const achievementRules = [
  ["score-25","Sky Pilot",s=>s.highest>=25],
  ["score-50","Unstoppable",s=>s.highest>=50]
 ];
-function evaluateAchievements() {for(const [id,,test] of achievementRules)if(test(stats)&&!stats.achievements.includes(id))stats.achievements.push(id);saveStats();}
+function evaluateAchievements() {
+  for (const [id,,test] of achievementRules) {
+    if (test(stats) && !stats.achievements.includes(id)) stats.achievements.push(id);
+  }
+  statsDirty = true;
+}
 function updateStatsView(){
  const average=stats.games?(stats.totalScore/stats.games).toFixed(1):"0";
  document.querySelector("#stats-text").textContent=`Games: ${stats.games} · Best: ${Math.max(stats.highest,best)} · Average: ${average}
@@ -345,10 +360,10 @@ Total pipes: ${stats.pipes} · Play time: ${Math.floor(stats.timeSeconds/60)} mi
  document.querySelector("#stats-text").style.whiteSpace="pre-line";
  document.querySelector("#achievements-list").replaceChildren(...achievementRules.map(([id,title])=>{const el=document.createElement("div");el.textContent=(stats.achievements.includes(id)?"✓ ":"○ ")+title;return el;}));
 }
-function syncMenuSettings(){menuDisplay.value=displayMode;menuRender.value=frameLimit;menuLowPower.checked=lowPower;}
+function syncMenuSettings(){menuDisplay.value=displayMode;menuRender.value=frameLimit;menuLowPower.checked=lowPower;menuMetrics.checked=showMetrics;}
 function openMenu(panel="main") {
  document.querySelector("#menu-ghost").textContent = ghostChallenge ? "Return to Classic" : "Ghost Challenge";
- menuOpen=true; countdownPending=false; countdownEl.hidden=true;
+ menuOpen=true; countdownEl.hidden=true;
  gameMenu.hidden=panel!=="main";settingsPanel.hidden=panel!=="settings";statsPanel.hidden=panel!=="stats";skinsPanel.hidden=panel!=="skins";ghostPanel.hidden=panel!=="ghost";
  if(panel==="settings")syncMenuSettings();
  if(panel==="stats")updateStatsView();
@@ -363,12 +378,11 @@ function beginRun(){
   // Pre-roll a whole pipe lane during the countdown so widescreen starts look alive.
   // The lead pipe finishes near the middle-right of the playfield so GET READY stays clear.
   const targetX = Math.min(width - 140, Math.max(birdX + 220, width * 0.42));
-  const introTicks = 90; // three seconds at the existing 30 Hz physics rate
   const spawnX = Math.max(width + pipeWidth + 4, targetX + speed * introTicks);
   openingScrollPerTick = (spawnX - targetX) / introTicks;
   openingTickCount = 0;
   for (let x = spawnX; x <= spawnX + width + spacing * 2; x += spacing) addPipe(x);
-  closeMenu();countdownPending=true;countdownUntil=performance.now()+3000;
+  closeMenu();countdownPending=true;
   countdownEl.hidden=true;
 }
 function resumeRun(){closeMenu();setPause(false);}
@@ -432,6 +446,7 @@ const frameLimitPicker = document.querySelector("#frame-limit");
 const lowPowerPicker = document.querySelector("#low-power");
 const pauseButton = document.querySelector("#pause-button");
 const metrics = document.querySelector("#metrics");
+const menuMetrics = document.querySelector("#menu-metrics");
 const pauseBadge = document.querySelector("#pause-badge");
 let showMetrics = false, paused = false, frameLimit = "auto", lowPower = false;
 try { frameLimit = localStorage.getItem("flappy-render-limit") || "auto"; lowPower = localStorage.getItem("flappy-low-power") === "true"; } catch {}
@@ -440,6 +455,17 @@ frameLimitPicker.value = frameLimit; lowPowerPicker.checked = lowPower;
 const frameHistory = new Float64Array(360);
 let frameHistoryCount = 0, frameHistoryNext = 0;
 let ticksObserved = 0, lastMetricsTime = 0, measuredPhysicsHz = 0;
+let callbackFrames = 0, longestCallback = 0, renderTotalMs = 0, renderSamples = 0;
+function setMetricsVisible(visible) {
+  showMetrics = visible;
+  metrics.hidden = !visible;
+  menuMetrics.checked = visible;
+  frameHistoryCount = frameHistoryNext = 0;
+  ticksObserved = callbackFrames = longestCallback = renderTotalMs = renderSamples = 0;
+  lastMetricsTime = performance.now();
+  if (visible) metrics.textContent = "Collecting frame timing…";
+}
+menuMetrics.addEventListener("change", () => setMetricsVisible(menuMetrics.checked));
 let lastDisplayWidth = 0, lastDisplayHeight = 0;
 let inputScaleX = 1, inputScaleY = 1;
 const isMobileDevice = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
@@ -595,6 +621,8 @@ function resize() {
 }
 
 function reset() {
+  countdownPending = false;
+  openingTickCount = 0;
   state = "ready";
   age = 0;
   y = 236;
@@ -632,51 +660,73 @@ function addPipe(x) {
   pipes.push({ x, previousX: x, top, scored: false });
 }
 
-// Approximate the bird's visible, rotating body with a short capsule:
-// three overlapping discs along its body axis (including its beak/tail area).
-// This is much closer to the rounded sprite than a fixed axis-aligned box.
-// Coordinates remain in the original 288x512 game world at every resolution.
-const birdHitbox = Object.freeze({ centerSpacing: 6, radius: 8 });
+// A stable, slightly inset body polygon avoids changing collision size with wing animation.
+// Coordinates are relative to the sprite center. The tip of the beak is deliberately forgiving.
+const birdHitbox = [
+  [-5,-10], [5,-10], [10,-6], [14,2], [11,7], [2,10],
+  [-5,10], [-10,7], [-13,3], [-13,-2], [-10,-6]
+];
+const birdHitboxRadius = Math.max(...birdHitbox.map(([x,y]) => Math.hypot(x,y)));
+const birdAxes = birdHitbox.map(([x,y], index) => {
+  const [nextX,nextY] = birdHitbox[(index+1) % birdHitbox.length];
+  const nx = y-nextY, ny = nextX-x;
+  const projections = birdHitbox.map(([vx,vy]) => vx*nx + vy*ny);
+  return {nx, ny, min:Math.min(...projections), max:Math.max(...projections)};
+});
 
-function birdCircleCollision(bx, by, degrees, rectLeft, rectTop, rectRight, rectBottom) {
+function birdPose(bx, by, degrees) {
   const radians = degrees * Math.PI / 180;
-  const dx = Math.cos(radians) * birdHitbox.centerSpacing;
-  const dy = Math.sin(radians) * birdHitbox.centerSpacing;
-  const r = birdHitbox.radius;
-  const rSquared = r * r;
-  for (let k = -1; k <= 1; k++) {
-    const cx = bx + dx * k;
-    const cy = by + dy * k;
-    const nearestX = Math.max(rectLeft, Math.min(cx, rectRight));
-    const nearestY = Math.max(rectTop, Math.min(cy, rectBottom));
-    const xDistance = cx - nearestX;
-    const yDistance = cy - nearestY;
-    if (xDistance * xDistance + yDistance * yDistance <= rSquared) return true;
+  const cos = Math.cos(radians), sin = Math.sin(radians);
+  let minX=Infinity, maxX=-Infinity, minY=Infinity, maxY=-Infinity;
+  for (const [x,y] of birdHitbox) {
+    const rx=x*cos-y*sin, ry=x*sin+y*cos;
+    minX=Math.min(minX,rx); maxX=Math.max(maxX,rx);
+    minY=Math.min(minY,ry); maxY=Math.max(maxY,ry);
   }
-  return false;
+  return {bx,by,cos,sin,minX,maxX,minY,maxY};
 }
 
-// Check both endpoints and the midpoint of each 30 Hz physics step. This
-// prevents fast flaps / pipe movement from skipping past a collision boundary.
+// Separating-axis test of the rotated body and an axis-aligned rectangle.
+function birdHitsRect(pose,left,top,right,bottom) {
+  if (left >= right || top >= bottom) return false;
+  const {bx,by,cos,sin,minX,maxX,minY,maxY}=pose;
+  if (bx+maxX < left || bx+minX > right || by+maxY < top || by+minY > bottom) return false;
+  const dx=(left+right)*.5-bx, dy=(top+bottom)*.5-by;
+  const halfWidth=(right-left)*.5, halfHeight=(bottom-top)*.5;
+  for (const axis of birdAxes) {
+    const nx=axis.nx*cos-axis.ny*sin, ny=axis.nx*sin+axis.ny*cos;
+    const center=dx*nx+dy*ny;
+    const reach=halfWidth*Math.abs(nx)+halfHeight*Math.abs(ny);
+    if (center+reach < axis.min || center-reach > axis.max) return false;
+  }
+  return true;
+}
+
+// The visible pipe cap is 24 pixels tall. Its shaft is inset two pixels.
+const pipeCapHeight = 24;
+const pipeShaftInset = 2;
+function birdHitsPipe(pose,x,top) {
+  const bottom=top+gap;
+  return birdHitsRect(pose,x,top-pipeCapHeight,x+pipeWidth,top) ||
+    birdHitsRect(pose,x+pipeShaftInset,0,x+pipeWidth-pipeShaftInset,top-pipeCapHeight) ||
+    birdHitsRect(pose,x,bottom,x+pipeWidth,Math.min(floor,bottom+pipeCapHeight)) ||
+    birdHitsRect(pose,x+pipeShaftInset,bottom+pipeCapHeight,x+pipeWidth-pipeShaftInset,floor);
+}
+
 function hitPipeDuringStep(pipe) {
-  // Broad phase skips the relatively expensive rounded hitbox for distant pipes.
   const leftmost = Math.min(pipe.previousX, pipe.x);
   const rightmost = Math.max(pipe.previousX, pipe.x) + pipeWidth;
-  if (birdX + 15 < leftmost || birdX - 15 > rightmost) return false;
-  for (let phase = 0; phase <= 2; phase++) {
-    const t = phase * 0.5;
-    const py = previousY + (y - previousY) * t;
-    const pa = previousAngle + (angle - previousAngle) * t;
-    const px = pipe.previousX + (pipe.x - pipe.previousX) * t;
-    if (birdCircleCollision(birdX, py, pa, px, 0, px + pipeWidth, pipe.top) ||
-        birdCircleCollision(birdX, py, pa, px, pipe.top + gap, px + pipeWidth, floor)) return true;
+  if (birdX + birdHitboxRadius < leftmost || birdX - birdHitboxRadius > rightmost) return false;
+  const travel = Math.hypot(pipe.x-pipe.previousX,y-previousY);
+  const rotationTravel = Math.abs(angle-previousAngle)*Math.PI/180*birdHitboxRadius;
+  // Sample at most one world pixel of relative edge travel per interval.
+  const samples = Math.max(1,Math.ceil(travel+rotationTravel));
+  for (let phase=0;phase<=samples;phase++) {
+    const t=phase/samples;
+    const pose=birdPose(birdX,previousY+(y-previousY)*t,previousAngle+(angle-previousAngle)*t);
+    if (birdHitsPipe(pose,pipe.previousX+(pipe.x-pipe.previousX)*t,pipe.top)) return true;
   }
   return false;
-}
-
-function birdVerticalReach(degrees) {
-  const radians = degrees * Math.PI / 180;
-  return birdHitbox.radius + Math.abs(Math.sin(radians)) * birdHitbox.centerSpacing;
 }
 
 function act() {
@@ -717,7 +767,7 @@ function results() {
   state = "results";
   age = 0;
   newBest = !ghostChallenge && score > best;
-  if (!ghostChallenge) { stats.highest=Math.max(stats.highest,score);stats.totalScore+=score;evaluateAchievements(); }
+  if (!ghostChallenge) { stats.highest=Math.max(stats.highest,score);stats.totalScore+=score;evaluateAchievements();saveStats(); }
   if (newBest) {
     best = score;
     try { localStorage.setItem("flappy-bird-best", String(best)); }
@@ -736,9 +786,10 @@ function tick() {
     groundOffset=(groundOffset+speed)%336;
     spin+=.16;y=236+8*Math.sin(spin);
     if(openingTickCount%3===0)flapFrame=(flapFrame+1)%4;
+    if (openingTickCount >= introTicks) { countdownPending=false; act(); }
     return;
   }
-  if(state==="playing" && !ghostChallenge) {stats.timeSeconds+=1/30;if(Math.floor(stats.timeSeconds*30)%300===0)saveStats();}
+  if (state === "playing" && !ghostChallenge) { stats.timeSeconds += 1 / 30; statsDirty = true; }
   previousY = y;
   previousAngle = angle;
   previousGroundOffset = groundOffset;
@@ -763,14 +814,14 @@ function tick() {
     while (pipes.at(-1).x < width) addPipe(pipes.at(-1).x + spacing);
     // Floor/ceiling use the same rotated hitbox as the pipes. Clamp the bird
     // to its exact contact height instead of a fixed 10-pixel approximation.
-    const verticalReach = birdVerticalReach(angle);
-    if (y + verticalReach >= floor) {
-      y = floor - verticalReach;
+    const pose = birdPose(birdX,y,angle);
+    if (y + pose.maxY >= floor) {
+      y = floor - pose.maxY;
       crash(true);
       return;
     }
-    if (y - verticalReach <= 0) {
-      y = verticalReach;
+    if (y + pose.minY <= 0) {
+      y = -pose.minY;
       velocity = Math.max(0, velocity);
     }
     if (ghostChallenge) { ghostStep++; recordGhostFrame(); }
@@ -787,15 +838,21 @@ function tick() {
       }
     }
   } else if (state === "crashing") {
-    y = Math.min(floor - 10, y + velocity);
+    const fallDistance = velocity;
     velocity = Math.min(velocity + 1.4, 14);
     angle = Math.min(angle + 12, 90);
-    if (y >= floor - 10 && age >= 12) results();
+    const contactY = floor - birdPose(birdX,y,angle).maxY;
+    y = Math.min(contactY, y + fallDistance);
+    if (y >= contactY && age >= 12) results();
   }
 }
 
 function draw(name, x, y) {
   ctx.drawImage(art[name], Math.round(x), Math.round(y));
+}
+
+function snapMotion(position,offset) {
+  return isMobileDevice ? (Math.round(position*renderScale+offset)-offset)/renderScale : Math.round(position);
 }
 
 function drawPipe(pipe, alpha) {
@@ -804,7 +861,7 @@ function drawPipe(pipe, alpha) {
     // On high-density Safari canvases, rounding to whole world pixels makes
     // the pipe jump in uneven *screen* pixel increments. Snap to the actual
     // canvas backing-pixel grid instead, without changing physics/hitboxes.
-    const x = (Math.round(viewOffsetX + interpolatedX * renderScale) - viewOffsetX) / renderScale;
+    const x = snapMotion(interpolatedX,viewOffsetX);
     ctx.drawImage(art[pipeArt], x, pipe.top + gap);
     ctx.save();
     ctx.translate(x + pipeWidth, pipe.top);
@@ -835,7 +892,7 @@ function drawGhost(alpha) {
   const ga = prior[1] + (current[1] - prior[1]) * alpha;
   ctx.save();
   ctx.globalAlpha = ghostOpacity;
-  ctx.translate(birdX, Math.round(gy));
+  ctx.translate(birdX, snapMotion(gy,viewOffsetY));
   ctx.rotate(ga * Math.PI / 180);
   ctx.drawImage(birdFrameArt[color][current[2] % 4], -17, -12);
   ctx.restore();
@@ -843,7 +900,7 @@ function drawGhost(alpha) {
 
 function drawBird(alpha) {
   ctx.save();
-  ctx.translate(birdX, Math.round(previousY + (y - previousY) * alpha));
+  ctx.translate(birdX, snapMotion(previousY + (y - previousY) * alpha,viewOffsetY));
   ctx.rotate((previousAngle + (angle - previousAngle) * alpha) * Math.PI / 180);
   ctx.drawImage(birdFrameArt[color][flapFrame], -17, -12);
   ctx.restore();
@@ -907,12 +964,15 @@ function render(alpha) {
   // Unwrap the repeating ground coordinate before interpolating across its seam.
   const groundTravel = (groundOffset - previousGroundOffset + 336) % 336;
   const smoothGround = (previousGroundOffset + groundTravel * alpha) % 336;
-  for (let x = -smoothGround; x < width; x += 336) draw("base.png", x, floor);
+  const groundStart = snapMotion(-smoothGround,viewOffsetX);
+  for (let x = groundStart > 0 ? groundStart - 336 : groundStart; x < width; x += 336) {
+    ctx.drawImage(art["base.png"],x,floor);
+  }
   if (state === "ready") draw("splash.png", (width - 188) / 2, 100);
   // Use the actual game sprite font for the countdown instead of an HTML overlay.
   // The count is placed above GET READY so neither the bird nor the TAP art is obscured.
   if (countdownPending) {
-    const remaining = Math.max(1, Math.ceil((countdownUntil - performance.now()) / 1000));
+    const remaining = Math.max(1, Math.ceil((introTicks - openingTickCount) / 30));
     digits(remaining, width / 2, 36, "big", "center");
   }
   if (ghostChallenge && (state === "playing" || state === "ready" || state === "crashing")) {
@@ -930,7 +990,9 @@ function render(alpha) {
 
 function setPause(next) {
   if (!ready) return;
+  if (paused !== next) { frameHistoryCount = frameHistoryNext = 0; }
   paused = next;
+  if (next) saveStats();
   pauseBadge.hidden = !paused;
   pauseButton.textContent = paused ? "Resume (P)" : "Pause (P)";
 }
@@ -996,8 +1058,7 @@ window.addEventListener("keydown", event => {
   if(event.code==="Escape" && !paused){event.preventDefault();setPause(true);openMenu();return;}
   if (event.code === "F3") {
     event.preventDefault();
-    showMetrics = !showMetrics;
-    metrics.hidden = !showMetrics;
+    setMetricsVisible(!showMetrics);
     return;
   }
   if (event.code === "KeyP" || event.code === "Escape") {
@@ -1052,39 +1113,47 @@ async function start() {
   let elapsed = 0;
   let animationId = 0;
   let previousDraw = 0;
+  let nextDraw = 0, previousLimit = -1;
   lastMetricsTime = previous;
   function frame(now) {
     if (!isMobileDevice) pollGamepad();
-    if(countdownPending){
-      const remaining=Math.max(0,countdownUntil-now);
-      if(remaining<=0){countdownPending=false;countdownEl.hidden=true;act();}
-      else countdownEl.hidden=true;
-    }
     const delta = Math.max(0, now - previous);
     previous = now;
     // Pausing freezes game physics; never accumulate catch-up time while paused.
     if (!paused && !menuOpen) {
       elapsed += Math.min(100, delta);
-      while (elapsed >= stepMs) {
+      while (elapsed + 1e-8 >= stepMs) {
         tick();
-        elapsed -= stepMs;
+        elapsed = Math.max(0, elapsed - stepMs);
       }
     }
     if(menuOpen) elapsed=0;
     // requestAnimationFrame stays synchronized to display refresh on Auto.
     // Explicit caps skip drawing only; physics keeps its original cadence.
-    // Auto uses a 60 FPS mobile target instead of unbounded ProMotion redraws.
     const requestedLimit = frameLimit === "auto" ? 0 : Number(frameLimit);
-    const effectiveLimit = lowPower ? (requestedLimit ? Math.min(60, requestedLimit) : 60) : requestedLimit;
+    const effectiveLimit = lowPower && !isMobileDevice ? Math.min(60, requestedLimit || 60) : requestedLimit;
     const drawInterval = effectiveLimit ? 1000 / effectiveLimit : 0;
-    if (!previousDraw || now - previousDraw >= drawInterval - 0.5) {
-      if (previousDraw && !paused) {
+    if (showMetrics) {
+      callbackFrames++;
+      longestCallback = Math.max(longestCallback,delta);
+    }
+    if (previousLimit !== effectiveLimit || !previousDraw) {
+      previousLimit = effectiveLimit;
+      nextDraw = now;
+    }
+    // Carry the target deadline forward instead of accumulating one late callback per frame.
+    const tolerance = Math.min(drawInterval * .5, delta * .5);
+    if (!drawInterval || now + tolerance >= nextDraw) {
+      if (drawInterval) nextDraw += drawInterval * Math.max(1,Math.floor((now+tolerance-nextDraw)/drawInterval)+1);
+      if (showMetrics && previousDraw && !paused) {
         frameHistory[frameHistoryNext] = now - previousDraw;
         frameHistoryNext = (frameHistoryNext + 1) % frameHistory.length;
         frameHistoryCount = Math.min(frameHistoryCount + 1, frameHistory.length);
       }
       previousDraw = now;
+      const renderStart = showMetrics ? performance.now() : 0;
       render(Math.min(1, elapsed / stepMs));
+      if (showMetrics) { renderTotalMs += performance.now()-renderStart; renderSamples++; }
     }
     if (showMetrics && now - lastMetricsTime >= 750) {
       const samples = Array.from(frameHistory.slice(0, frameHistoryCount)).sort((a,b) => a-b);
@@ -1095,7 +1164,8 @@ async function start() {
       measuredPhysicsHz = ticksObserved / intervalSeconds;
       ticksObserved = 0;
       lastMetricsTime = now;
-      metrics.textContent = `Render FPS: ${mean?(1000/mean).toFixed(1):"--"}\n1% low (sample): ${lowFps.toFixed(1)} FPS\nMean frame: ${mean.toFixed(2)} ms\nPhysics: ${measuredPhysicsHz.toFixed(1)} Hz\nCanvas: ${canvas.width} × ${canvas.height}\nMode: ${displayMode}\nRender cap: ${frameLimit === "auto" ? "Display" : frameLimit}\nLow power: ${lowPower ? "on" : "off"}\nPaused: ${paused ? "yes" : "no"}`;
+      metrics.textContent = `Browser callbacks: ${(callbackFrames/intervalSeconds).toFixed(1)} Hz\nLongest callback gap: ${longestCallback.toFixed(1)} ms\nMean draw CPU: ${(renderTotalMs/Math.max(1,renderSamples)).toFixed(2)} ms\nRender FPS: ${mean?(1000/mean).toFixed(1):"--"}\n1% low (sample): ${lowFps.toFixed(1)} FPS\nMean frame: ${mean.toFixed(2)} ms\nPhysics: ${measuredPhysicsHz.toFixed(1)} Hz\nCanvas: ${canvas.width} × ${canvas.height}\nMode: ${displayMode}\nRender cap: ${frameLimit === "auto" ? "Display" : frameLimit}\nLow power: ${lowPower ? "on" : "off"}\nPaused: ${paused ? "yes" : "no"}`;
+      callbackFrames = longestCallback = renderTotalMs = renderSamples = 0;
     } else if (!showMetrics && now - lastMetricsTime >= 750) {
       lastMetricsTime = now;
       ticksObserved = 0;
@@ -1106,13 +1176,17 @@ async function start() {
   // elapsed background time so a returning player does not get a physics jump.
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
+      saveStats();
       cancelAnimationFrame(animationId);
       animationId = 0;
     } else if (!animationId) {
       previous = performance.now();
       previousDraw = 0;
+      nextDraw = 0;
+      previousLimit = -1;
       elapsed = 0;
       frameHistoryCount = frameHistoryNext = 0;
+      callbackFrames = longestCallback = renderTotalMs = renderSamples = 0;
       lastMetricsTime = previous;
       ticksObserved = 0;
       previousY = y;
